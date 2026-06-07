@@ -221,6 +221,14 @@ body {
 	background: #ef4444;
 }
 
+.start-btn {
+	background-color: var(--primary);
+}
+
+.stop-btn {
+	background-color: #ef4444;
+}
+
 .settings-bar {
 	display: flex;
 	flex-direction: column;

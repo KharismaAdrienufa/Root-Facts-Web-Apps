@@ -10,7 +10,6 @@ class FunFactService {
 	}
 
 	// TODO [Basic] Implementasikan metode untuk memuat model Transformers.js
-	// TODO [Advance] Gunakan strategi Backend Adaptive seperti yang telah dipelajari sebelumnya
 	async loadModel() {
 		try { } catch (error) {
 			logError('Error loading Transformers.js model', error);
@@ -20,7 +19,6 @@ class FunFactService {
 
 	// TODO [Basic] Implementasikan metode untuk menghasilkan fun fact tentang sayuran
 	// TODO [Basic] Tambahkan validasi untuk maksimum panjang input dan pembersihan input terhadap karakter khusus untuk mengatasi prompt injection
-	// TODO [Advanced] Gunakan parameter `tone` untuk variasi personalitas
 	async generateFunFact(vegetable, tone = 'normal') {
 		if (!this.isModelLoaded || this.isGenerating) {
 			throw new Error('Model belum siap atau sedang menghasilkan fakta');

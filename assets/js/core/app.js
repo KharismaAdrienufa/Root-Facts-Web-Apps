@@ -1,6 +1,8 @@
 import UIHandler from '../ui/ui.handler.js';
 import { APP_CONFIG } from './config.js';
 import { logError } from './utils.js';
+import CameraService from '../services/camera.service.js';
+import DetectionService from '../services/detection.service.js';
 
 class RootFactsApp {
 	constructor() {
@@ -13,31 +15,50 @@ class RootFactsApp {
 		this.config = APP_CONFIG;
 		this.currentFunFact = '';
 
-		// TODO [Advanced] Tambahkan properti untuk tone yang dipilih
-
 		this.ui.disableButton();
 
+		this.initializeElements()
 		this.bindEvents();
 		this.init();
 		// TODO [Basic] Panggil registerServiceWorker()
 	}
 
+	initializeElements() {
+		this.toggleBtn = document.getElementById("btn-toggle");
+		this.video = document.getElementById("videoElement");
+		this.canvas = document.getElementById("canvasElement");
+		this.predictionLabel = document.getElementById("detected-name");
+		this.confidenceFill = document.getElementById("confidence-fill");
+		this.predictionConfidence = document.getElementById("detected-confidence");
+	}
+
 	// TODO [Basic] Bind toggle camera event dengan nama onToggleCamera
 	// TODO [Basic] Bind camera change event dengan nama onCameraChange
-	// TODO [Skilled] Bind FPS change event dengan nama onFPSChange
-	// TODO [Skilled] Bind copy fun fact event dengan nama onCopy
-	// TODO [Advanced] Bind tone change event dengan nama onToneChange
+
 	bindEvents() {
-		this.ui.bindEvents({});
+		this.video.addEventListener("loadeddata", () => {
+			this.canvas.width = this.video.videoWidth;
+			this.canvas.height = this.video.videoHeight;
+		})
+
+		this.ui.bindEvents({
+			onToggleCamera: () => this.toggleCamera()
+		});
 	}
 	
-	// TODO [Skilled] Perbarui status header UI menjadi 'Memuat model...' saat memulai inisialisasi
 	// TODO [Basic] Lengkapi inisialisasi kemampuan aplikasi
-	// TODO [Skilled] Perbarui status header UI menjadi 'Siap'
 	async init() {
-		try { } catch (error) {
+		try {
+			this.ui.updateHeaderStatus("Loading model");
+			this.camera = new CameraService();
+			this.detector = new DetectionService();
+
+			await this.detector.loadModel();
+
+			this.ui.updateHeaderStatus("Ready");
+			this.ui.enableButton();
+		} catch (error) {
 			logError('Gagal menginisialisasi aplikasi', error);
-			// TODO [Skilled] Perbarui status header UI menjadi 'Error' jika inisialisasi gagal
 			this.ui.updateHeaderStatus('Error', false);
 			this.ui.showError(`Gagal menginisialisasi: ${error.message}`);
 			this.ui.disableButton();
@@ -47,32 +68,116 @@ class RootFactsApp {
 
 	// TODO [Basic] Buatlah berkas sw.js di root project dan konfigurasikan precaching di dalamnya menggunakan Workbox
 	// TODO [Basic] Registrasikan Service Worker
-	// TODO [Skilled] Buatlah metode untuk menyalin fun fact ke clipboard
 
 	// TODO [Basic] Implementasikan metode untuk mengaktifkan atau menonaktifkan kamera
-	toggleCamera() {}
+	toggleCamera() {
+		if (this.isRunning) {
+			this.stopCamera();
+		} else {
+			this.startCamera();
+		}
+	}
 
 	// TODO [Basic] Implementasikan metode untuk memulai kamera
-	async startCamera() {}
+	async startCamera() {
+		this.isRunning = true;
+		await this.camera.startCamera();
+		this.ui.updateCameraUI(true);
+		this.ui.switchToState("result");
+
+			setTimeout(() => {
+				if (this.isRunning) {
+					if (this.video.videoWidth && this.video.videoHeight) {
+						this.canvas.width = this.video.videoWidth;
+						this.canvas.height = this.video.videoHeight;
+					}
+					this.startDetection();
+				}
+			}, 100);
+	}
 
 	// TODO [Basic] Implementasikan metode untuk menghentikan kamera
-	stopCamera() {}
+	stopCamera() {
+		this.stopDetection();
+		this.isRunning = false;
+		this.camera.stopCamera();
+		this.ui.updateCameraUI(false);
+		this.ui.switchToState("idle");
+		this.ui.enableButton();
+		this.detectedLabel = null;
+	}
+
+	async predict() {
+		if (!this.isRunning || !this.camera.isReady() || !this.detector.isLoaded()) {
+			return;
+		}
+
+		try {
+			const ctx = this.canvas.getContext("2d");
+			ctx.drawImage(this.video, 0, 0, this.canvas.width, this.canvas.height);
+			const result = await this.detector.predict(this.canvas);
+
+			if (result && this.isRunning) {
+				this.ui.showResults(result, this.currentFunFact ? { funFact: this.currentFunFact } : null);
+				
+				if (result.confidence > 70) {
+					await this.generateAndShowResults(result);
+				}
+			}
+
+		} catch (error) {
+			logError('Gagal menginisialisasi aplikasi', error);
+		}
+
+		if (this.isRunning) {
+			this.currentLoopId = requestAnimationFrame(() => this.detectLoop(this.currentLoopId));
+		}
+	}
 
 	// TODO [Basic] Implementasikan metode untuk memulai deteksi
-	startDetection() {}
+	startDetection() {
+		this.isRunning = true;
+
+		if (this.currentLoopId) {
+			cancelAnimationFrame(this.currentLoopId);
+		}
+
+		this.currentLoopId = requestAnimationFrame(() => this.predict());
+	}
 
 	// TODO [Basic] Implementasikan metode untuk menghentikan deteksi
-	stopDetection() {}
+	stopDetection() {
+		this.isRunning = false;
+		if (this.currentLoopId) {
+			cancelAnimationFrame(this.currentLoopId);
+			this.currentLoopId = null;
+		}
+		this.ui.updateCameraUI(false);
+		this.ui.switchToState("idle");
+	}
 
 	// TODO [Basic] Implementasikan metode deteksi utama
-	async detectLoop(loopId) {}
+	async detectLoop(loopId) {
+		if (this.isRunning && this.currentLoopId === loopId) {
+			await this.predict();
+		}
+	}
 
 	// TODO [Basic] Implementasikan metode untuk menghasilkan dan menampilkan fun fact
 	async generateAndShowResults(detectionResult) {
-		try { } catch (error) {
+		try {
+			this.ui.updateFunFactState("loading");
+			this.ui.updateFunFactState("success", { funFact: this.currentFunFact });
+		} catch (error) {
 			logError('Gagal menampilkan hasil', error);
 			this.ui.updateFunFactState('error');
 		}
+	}
+
+	destroy() {
+		this.stopDetection();
+		this.camera.destroy();
+		this.detector.dispose();
 	}
 }
 
@@ -82,6 +187,8 @@ document.addEventListener('DOMContentLoaded', () => {
 	if (typeof lucide !== 'undefined') {
 		lucide.createIcons();
 	}
+
+	window.addEventListener("beforeunload", () => app.destroy());
 });
 
 export default RootFactsApp;
