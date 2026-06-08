@@ -3,6 +3,7 @@ import { APP_CONFIG } from './config.js';
 import { logError } from './utils.js';
 import CameraService from '../services/camera.service.js';
 import DetectionService from '../services/detection.service.js';
+import FunFactService from '../services/facts.service.js';
 
 class RootFactsApp {
 	constructor() {
@@ -52,6 +53,7 @@ class RootFactsApp {
 			this.ui.updateHeaderStatus("Loading model");
 			this.camera = new CameraService();
 			this.detector = new DetectionService();
+			this.funFactGenerator = new FunFactService();
 
 			await this.detector.loadModel();
 
@@ -85,15 +87,13 @@ class RootFactsApp {
 		this.ui.updateCameraUI(true);
 		this.ui.switchToState("result");
 
-			setTimeout(() => {
-				if (this.isRunning) {
-					if (this.video.videoWidth && this.video.videoHeight) {
-						this.canvas.width = this.video.videoWidth;
-						this.canvas.height = this.video.videoHeight;
-					}
-					this.startDetection();
-				}
-			}, 100);
+		if (this.isRunning) {
+			if (this.video.videoWidth && this.video.videoHeight) {
+				this.canvas.width = this.video.videoWidth;
+				this.canvas.height = this.video.videoHeight;
+			}
+			this.startDetection();
+		}
 	}
 
 	// TODO [Basic] Implementasikan metode untuk menghentikan kamera
@@ -167,7 +167,13 @@ class RootFactsApp {
 	async generateAndShowResults(detectionResult) {
 		try {
 			this.ui.updateFunFactState("loading");
-			this.ui.updateFunFactState("success", { funFact: this.currentFunFact });
+
+			this.currentFunFact = await this.funFactGenerator.generateFunFact(detectionResult.className);
+			
+			if (this.currentFunFact) {
+				this.ui.updateFunFactState("success", { funFact: this.currentFunFact });
+			}
+
 		} catch (error) {
 			logError('Gagal menampilkan hasil', error);
 			this.ui.updateFunFactState('error');
